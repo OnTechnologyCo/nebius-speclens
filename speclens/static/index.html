@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecLens — Multimodal Visual Verifier (Nebius Nemotron 3.5 Super VL + Tavily)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: #0f172a;
+    }
+    .brand h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+    }
+    main {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 20px 48px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 15px; color: #e2e8f0; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%;
+      background: #0b1120;
+      border: 1px solid #334155;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 13px;
+    }
+    .sample-btn {
+      width: 100%;
+      text-align: left;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .sample-btn.active { border-color: var(--accent); background: #0c2338; }
+    .sample-btn small { display: block; color: var(--muted); margin-top: 2px; }
+    .primary-btn {
+      width: 100%;
+      margin-top: 14px;
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      padding: 11px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .primary-btn:disabled { opacity: 0.5; cursor: wait; }
+    .preview {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      margin-top: 10px;
+      display: none;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .VERIFIED, .PASS, .LOW { background: rgba(34,197,94,0.18); color: #86efac; }
+    .CONTRADICTED, .BLOCKED, .CRITICAL, .HIGH { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .OUTDATED, .WARNING, .MEDIUM { background: rgba(245,158,11,0.18); color: #fde68a; }
+    .UNVERIFIED { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+    .claim-box, .rem-box {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    pre {
+      background: #020617;
+      border: 1px solid #1e293b;
+      padding: 10px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #bae6fd;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .trace-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .trace-table th, .trace-table td {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .ghost-btn {
+      background: transparent;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SpecLens</h1>
+      <p>Multimodal Visual Artifact Verifier — Vision Extraction + Live Web Grounding + Deterministic Safety Audit</p>
+    </div>
+    <div class="pills">
+      <span class="pill">Nebius Token Factory</span>
+      <span class="pill">NVIDIA Nemotron 3.5 Super VL</span>
+      <span class="pill">Tavily Search + Extract</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Select Sample or Upload Artifact</h2>
+      <div id="samples"></div>
+
+      <label for="fileInput">Or upload PNG / JPG / WEBP screenshot or diagram</label>
+      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" />
+      <img id="preview" class="preview" alt="Artifact preview" />
+
+      <label for="contextHint">Verification focus (optional)</label>
+      <textarea id="contextHint" rows="2" placeholder="e.g., Check PCI-DSS TLS versions, EOL runtimes, and known CVEs"></textarea>
+
+      <label for="modeSelect">Execution Mode</label>
+      <select id="modeSelect">
+        <option value="auto">Auto (Live if keys set, else Replay)</option>
+        <option value="live">Live (Direct Nebius Token Factory + Tavily)</option>
+        <option value="replay">Replay (Deterministic Local Fixture)</option>
+      </select>
+
+      <label for="nebiusKey">NEBIUS_API_KEY (optional per-request header, never saved)</label>
+      <input id="nebiusKey" type="password" placeholder="Uses server env if blank" />
+
+      <label for="tavilyKey">TAVILY_API_KEY (optional per-request header, never saved)</label>
+      <input id="tavilyKey" type="password" placeholder="Uses server env if blank" />
+
+      <button id="runBtn" class="primary-btn">Run Multimodal Verification</button>
+    </section>
+
+    <section class="card" id="resultCard">
+      <div class="row-between">
+        <h2>2. Evidence Report &amp; Remediation Plan</h2>
+        <div class="pills">
+          <button id="copyMdBtn" class="ghost-btn" style="display:none;">Copy Markdown</button>
+          <button id="downloadBtn" class="ghost-btn" style="display:none;">Download Markdown</button>
+          <button id="downloadSarifBtn" class="ghost-btn" style="display:none;">Download SARIF 2.1.0</button>
+        </div>
+      </div>
+      <div id="output" class="muted">Select a sample artifact or upload an image, then click Run Multimodal Verification.</div>
+    </section>
+  </main>
+
+  <script>
+    let selectedSampleId = "cloud-arch-audit";
+    let lastMarkdown = "";
+    let lastSarif = null;
+    const samplesEl = document.getElementById("samples");
+    const previewEl = document.getElementById("preview");
+    const fileInput = document.getElementById("fileInput");
+    const runBtn = document.getElementById("runBtn");
+    const outputEl = document.getElementById("output");
+    const copyMdBtn = document.getElementById("copyMdBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const downloadSarifBtn = document.getElementById("downloadSarifBtn");
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    async function loadSamples() {
+      const res = await fetch("/api/samples");
+      const data = await res.json();
+      samplesEl.textContent = "";
+      data.samples.forEach((s) => {
+        const btn = el("button", "sample-btn" + (s.sample_id === selectedSampleId ? " active" : ""));
+        btn.type = "button";
+        btn.appendChild(el("strong", "", s.title));
+        btn.appendChild(el("small", "", s.description));
+        btn.addEventListener("click", () => {
+          selectedSampleId = s.sample_id;
+          fileInput.value = "";
+          document.querySelectorAll(".sample-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          previewEl.src = "/api/samples/" + encodeURIComponent(s.sample_id) + "/image";
+          previewEl.style.display = "block";
+        });
+        samplesEl.appendChild(btn);
+      });
+      previewEl.src = "/api/samples/" + encodeURIComponent(selectedSampleId) + "/image";
+      previewEl.style.display = "block";
+    }
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        selectedSampleId = "";
+        document.querySelectorAll(".sample-btn").forEach((b) => b.classList.remove("active"));
+        previewEl.src = URL.createObjectURL(fileInput.files[0]);
+        previewEl.style.display = "block";
+      }
+    });
+
+    function renderReport(report) {
+      lastMarkdown = report.markdown || "";
+      lastSarif = report.sarif || null;
+      copyMdBtn.style.display = lastMarkdown ? "inline-block" : "none";
+      downloadBtn.style.display = lastMarkdown ? "inline-block" : "none";
+      downloadSarifBtn.style.display = lastSarif ? "inline-block" : "none";
+      outputEl.textContent = "";
+      outputEl.className = "";
+
+      const meta = el("div", "claim-box");
+      meta.appendChild(el("span", "badge " + report.overall_risk, "RISK: " + report.overall_risk));
+      meta.appendChild(el("span", "pill", "Mode: " + report.mode));
+      meta.appendChild(el("p", "", report.executive_summary));
+      meta.appendChild(el("small", "muted", "Model: " + report.model + " | SHA-256: " + report.artifact_sha256.slice(0, 16) + "..."));
+      outputEl.appendChild(meta);
+
+      outputEl.appendChild(el("h2", "", "Verified Claims (" + report.claims.length + ")"));
+      report.claims.forEach((c) => {
+        const box = el("div", "claim-box");
+        const header = el("div");
+        header.appendChild(el("span", "badge " + c.verdict, c.verdict));
+        header.appendChild(el("strong", "", c.claim_id + ": " + c.statement));
+        box.appendChild(header);
+        box.appendChild(el("p", "muted", "Visual: " + c.visual_evidence));
+        box.appendChild(el("p", "", c.explanation));
+        (c.citations || []).forEach((src) => {
+          const line = el("div");
+          const a = el("a", "", "Source: " + src.title);
+          a.href = src.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          line.appendChild(a);
+          box.appendChild(line);
+        });
+        outputEl.appendChild(box);
+      });
+
+      outputEl.appendChild(el("h2", "", "Safety-Checked Remediation Plan (" + report.remediations.length + ")"));
+      report.remediations.forEach((r) => {
+        const box = el("div", "rem-box");
+        const header = el("div", "row-between");
+        const titleWrap = el("div");
+        titleWrap.appendChild(el("span", "badge " + r.safety_status, "SAFETY: " + r.safety_status));
+        titleWrap.appendChild(el("strong", "", r.title));
+        const copyCmdBtn = el("button", "ghost-btn", "Copy");
+        copyCmdBtn.type = "button";
+        copyCmdBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(r.command_or_action || "");
+            copyCmdBtn.textContent = "Copied";
+            setTimeout(() => { copyCmdBtn.textContent = "Copy"; }, 1200);
+          } catch (_) {
+            copyCmdBtn.textContent = "Copy failed";
+          }
+        });
+        header.appendChild(titleWrap);
+        header.appendChild(copyCmdBtn);
+        box.appendChild(header);
+        box.appendChild(el("p", "muted", r.rationale));
+        box.appendChild(el("pre", "", r.command_or_action));
+        outputEl.appendChild(box);
+      });
+
+      outputEl.appendChild(el("h2", "", "Pipeline Execution Trace"));
+      const table = el("table", "trace-table");
+      const thead = el("thead");
+      const hr = el("tr");
+      ["Stage", "Provider", "Status", "Latency"].forEach((h) => hr.appendChild(el("th", "", h)));
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = el("tbody");
+      (report.trace || []).forEach((t) => {
+        const tr = el("tr");
+        tr.appendChild(el("td", "", t.stage));
+        tr.appendChild(el("td", "", t.provider));
+        tr.appendChild(el("td", "", t.status));
+        tr.appendChild(el("td", "", t.latency_ms + " ms"));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      outputEl.appendChild(table);
+    }
+
+    runBtn.addEventListener("click", async () => {
+      runBtn.disabled = true;
+      outputEl.textContent = "Running Nemotron 3.5 Super VL + Tavily verification pipeline...";
+      try {
+        const form = new FormData();
+        if (fileInput.files && fileInput.files[0]) {
+          form.append("file", fileInput.files[0]);
+        } else {
+          form.append("sample_id", selectedSampleId);
+        }
+        form.append("context_hint", document.getElementById("contextHint").value);
+        form.append("mode", document.getElementById("modeSelect").value);
+
+        const headers = {};
+        const nk = document.getElementById("nebiusKey").value.trim();
+        const tk = document.getElementById("tavilyKey").value.trim();
+        if (nk) headers["X-Nebius-Api-Key"] = nk;
+        if (tk) headers["X-Tavily-Api-Key"] = tk;
+
+        const res = await fetch("/api/analyze", { method: "POST", body: form, headers });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Verification failed");
+        renderReport(data);
+      } catch (err) {
+        outputEl.textContent = "Error: " + err.message;
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+
+    copyMdBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(lastMarkdown);
+        copyMdBtn.textContent = "Copied!";
+        setTimeout(() => { copyMdBtn.textContent = "Copy Markdown"; }, 1200);
+      } catch (_) {
+        copyMdBtn.textContent = "Copy failed";
+      }
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      const blob = new Blob([lastMarkdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "speclens-report.md";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    downloadSarifBtn.addEventListener("click", () => {
+      if (!lastSarif) return;
+      const blob = new Blob([JSON.stringify(lastSarif, null, 2)], { type: "application/sarif+json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "speclens-report.sarif";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    loadSamples();
+  </script>
+</body>
+</html>
